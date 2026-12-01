@@ -1,0 +1,86 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-primary: #FAFAF8;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #F3F5F8;
+  --text-main: #14243A;
+  --accent-blue: #315EF5;
+  --text-secondary: #5F6B7C;
+  --bg-dark: #101D35;
+  --border-hairline: #E3E7EE;
+}
+
+html {
+  scroll-behavior: smooth;
+  background-color: var(--bg-primary);
+  color: var(--text-main);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+body {
+  background-color: var(--bg-primary);
+  color: var(--text-main);
+  font-family: "Inter", system-ui, -apple-system, sans-serif;
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+}
+
+h1,
+h2,
+h3,
+h4,
+.font-display {
+  font-family: "Space Grotesk", system-ui, -apple-system, sans-serif;
+}
+
+::selection {
+  background-color: rgba(49, 94, 245, 0.14);
+  color: #14243A;
+}
+
+/* Studio editorial layout & hairline system */
+.studio-container {
+  @apply mx-auto w-full max-w-[1280px] px-5 sm:px-8 lg:px-14;
+}
+
+.studio-card {
+  background-color: #FFFFFF;
+  border: 1px solid var(--border-hairline);
+  transition: border-color 280ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 280ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 280ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.studio-card:hover {
+  border-color: #C3CEDE;
+  box-shadow: 0 20px 44px -26px rgba(16, 29, 53, 0.14);
+}
+
+/* Consistent bespoke button pills */
+.studio-pill-primary {
+  @apply inline-flex items-center justify-center gap-2.5 rounded-full bg-[#14243A] px-6 py-3 text-sm font-medium text-white transition-all duration-200 hover:bg-[#315EF5];
+}
+
+.studio-pill-secondary {
+  @apply inline-flex items-center justify-center gap-2.5 rounded-full border border-[#E3E7EE] bg-white px-6 py-3 text-sm font-medium text-[#14243A] transition-all duration-200 hover:border-[#14243A];
+}
+
+/* Accessible focus outline */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 2px;
+}
