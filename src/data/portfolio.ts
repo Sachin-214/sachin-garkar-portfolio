@@ -1,18 +1,9 @@
-export interface ServiceCapability {
-  title: string;
-  description: string;
-}
-
 export interface ServiceItem {
   id: string;
   number: string;
   title: string;
-  shortTitle: string;
-  tagline: string;
   summary: string;
   tools: string[];
-  visualType: "bi" | "python" | "engineering" | "ai";
-  capabilities: ServiceCapability[];
 }
 
 export interface ProjectCaseStudy {
@@ -78,7 +69,6 @@ export interface InsightPost {
     | "Business Intelligence";
   readingTime: string;
   excerpt: string;
-  isPlaceholder: true;
   sections: {
     number: string;
     heading: string;
@@ -108,173 +98,33 @@ export const SERVICES: ServiceItem[] = [
     id: "capability-bi",
     number: "01",
     title: "Data & Business Intelligence",
-    shortTitle: "Data & Business Intelligence",
-    tagline: "Transforming data into meaningful business insights.",
     summary:
       "Designing clear, executive-ready reporting layers and analytical models that unify fragmented operational tables into consistent business definitions.",
     tools: ["SQL", "Power BI", "Tableau", "Advanced Excel", "Data Visualization"],
-    visualType: "bi",
-    capabilities: [
-      {
-        title: "KPI & Executive Reporting",
-        description:
-          "Structured dashboards built around decision-making cadence rather than cluttered vanity metrics.",
-      },
-      {
-        title: "SQL Analytical Modelling",
-        description:
-          "Multi-table joins, window functions, and clean aggregation layers tailored for reproducible analysis.",
-      },
-      {
-        title: "Power BI & Tableau Architecture",
-        description:
-          "Interactive drill-downs, star-schema semantic models, and clear visual hierarchy for leadership teams.",
-      },
-      {
-        title: "Financial & Operational Workbooks",
-        description:
-          "Structured Excel reporting models engineered to reduce manual formula fragility across recurring reviews.",
-      },
-      {
-        title: "Metric Standardization",
-        description:
-          "Consistent business definitions across departments so stakeholders read from one shared truth.",
-      },
-      {
-        title: "Exploratory Decision Analysis",
-        description:
-          "Deep-dive investigation into performance drivers, conversion bottlenecks, and regional variance.",
-      },
-    ],
   },
   {
     id: "capability-automation",
     number: "02",
     title: "Development & Automation",
-    shortTitle: "Development & Automation",
-    tagline: "Building applications and automating complex workflows.",
     summary:
       "Replacing repetitive manual spreadsheet and log-handling tasks with maintainable Python pipelines, structured parsing, and automated validation workflows.",
     tools: ["Python", "Pandas", "Regex", "Data Cleaning", "Data Automation"],
-    visualType: "python",
-    capabilities: [
-      {
-        title: "Pandas Data Transformation",
-        description:
-          "Programmatic reshaping, deduplication, and multi-source merging across large tabular datasets.",
-      },
-      {
-        title: "Regex Pattern Extraction",
-        description:
-          "Reliable extraction of structured fields from unstructured logs, text exports, and legacy outputs.",
-      },
-      {
-        title: "Automated Reporting Scripts",
-        description:
-          "Scheduled Python jobs that clean raw inputs, generate summary outputs, and surface exceptions early.",
-      },
-      {
-        title: "Data Cleaning & Normalization",
-        description:
-          "Handling missing records, inconsistent schemas, date formats, and categorical anomalies systematically.",
-      },
-      {
-        title: "Workflow Bottleneck Elimination",
-        description:
-          "Auditing recurring analyst workflows and converting manual multi-step exports into single-command runs.",
-      },
-      {
-        title: "Maintainable Utility Tooling",
-        description:
-          "Modular, readable scripts with clear logging so teams can audit and maintain transformations easily.",
-      },
-    ],
   },
   {
     id: "capability-engineering",
     number: "03",
     title: "Reporting & Data Engineering",
-    shortTitle: "Reporting & Data Engineering",
-    tagline: "Creating reliable data pipelines and reporting systems.",
     summary:
       "Building dependable ETL workflows and Linux-based operational processing pipelines that enforce data integrity before information reaches reporting surfaces.",
     tools: ["ETL Workflows", "SQL", "Linux", "Data Cleaning", "Python"],
-    visualType: "engineering",
-    capabilities: [
-      {
-        title: "End-to-End ETL Workflows",
-        description:
-          "Extracting raw operational exports, applying deterministic business rules, and loading clean analytical tables.",
-      },
-      {
-        title: "Data Quality & Validation Gates",
-        description:
-          "Automated schema checks, null-rate thresholds, and row-count reconciliation prior to report refreshes.",
-      },
-      {
-        title: "Linux-Based Log & File Processing",
-        description:
-          "Command-line text processing, shell pipelines, and server-side monitoring automation in Linux environments.",
-      },
-      {
-        title: "Structured Reporting Tables",
-        description:
-          "Fact and dimension table design optimized for fast downstream BI querying and predictable refreshes.",
-      },
-      {
-        title: "Cross-System Reconciliation",
-        description:
-          "Matching records across operational logs, CRM exports, and finance sheets to surface discrepancies.",
-      },
-      {
-        title: "Lineage & Metric Documentation",
-        description:
-          "Clear transformation specifications connecting raw upstream sources to final executive outputs.",
-      },
-    ],
   },
   {
     id: "capability-ai",
     number: "04",
     title: "AI-Driven Solutions",
-    shortTitle: "AI-Driven Solutions",
-    tagline: "Applying machine learning and AI to practical business challenges.",
     summary:
       "Applying practical supervised classification and product telemetry to organize content taxonomies, evaluate user journeys, and support AI-enabled features.",
     tools: ["Python", "Machine Learning Foundations", "Pandas", "SQL", "Data Visualization"],
-    visualType: "ai",
-    capabilities: [
-      {
-        title: "Text & Question Classification",
-        description:
-          "Supervised categorization workflows to tag and structure large libraries of domain questions or feedback.",
-      },
-      {
-        title: "Product Usage Analytics",
-        description:
-          "Analyzing feature adoption, funnel progression, and cohort engagement to guide product iterations.",
-      },
-      {
-        title: "Feature Preparation & Cleaning",
-        description:
-          "Preparing clean labeled training sets with Regex normalization and Pandas preprocessing pipelines.",
-      },
-      {
-        title: "Taxonomy & Tagging Systems",
-        description:
-          "Structuring messy product or content inventories into searchable, multi-level classification hierarchies.",
-      },
-      {
-        title: "Model Evaluation Reporting",
-        description:
-          "Transparent confusion-matrix and error-slice analysis to understand where predictions need human review.",
-      },
-      {
-        title: "Founding-Team Product Analytics",
-        description:
-          "Focused exploratory analysis bridging product engineering, content structure, and user insights.",
-      },
-    ],
   },
 ];
 
@@ -659,7 +509,6 @@ export const INSIGHTS: InsightPost[] = [
     readingTime: "Editorial Outline",
     excerpt:
       "Why pushing business logic into well-tested SQL views makes Power BI and Tableau models faster, simpler, and easier to audit.",
-    isPlaceholder: true,
     sections: [
       {
         number: "01 / 03",
@@ -685,7 +534,6 @@ export const INSIGHTS: InsightPost[] = [
     readingTime: "Editorial Outline",
     excerpt:
       "Modular Regex extraction patterns, edge-case validation, and Pandas normalization for recurring operational text logs.",
-    isPlaceholder: true,
     sections: [
       {
         number: "01 / 03",
@@ -711,7 +559,6 @@ export const INSIGHTS: InsightPost[] = [
     readingTime: "Editorial Outline",
     excerpt:
       "Examining visual hierarchy, restrained color usage, and KPI framing for business intelligence stakeholders.",
-    isPlaceholder: true,
     sections: [
       {
         number: "01 / 03",
@@ -737,7 +584,6 @@ export const INSIGHTS: InsightPost[] = [
     readingTime: "Editorial Outline",
     excerpt:
       "How Recency, Frequency, and Monetary tiers help teams prioritize retention without black-box complexity.",
-    isPlaceholder: true,
     sections: [
       {
         number: "01 / 03",
@@ -763,7 +609,6 @@ export const INSIGHTS: InsightPost[] = [
     readingTime: "Editorial Outline",
     excerpt:
       "How Python paired with structured Excel templates eliminates formula fragility in recurring operational reports.",
-    isPlaceholder: true,
     sections: [
       {
         number: "01 / 03",
@@ -789,7 +634,6 @@ export const INSIGHTS: InsightPost[] = [
     readingTime: "Editorial Outline",
     excerpt:
       "Aligning finance, operations, and product stakeholders around documented metric definitions.",
-    isPlaceholder: true,
     sections: [
       {
         number: "01 / 03",

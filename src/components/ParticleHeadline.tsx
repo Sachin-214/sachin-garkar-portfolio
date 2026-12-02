@@ -54,7 +54,15 @@ export function ParticleHeadline({ text, className = "" }: ParticleHeadlineProps
   });
 
   useEffect(() => {
-    if (prefersReduced) return;
+    if (prefersReduced) {
+      simRef.current.pointer.active = false;
+      simRef.current.pointer.vx = 0;
+      simRef.current.pointer.vy = 0;
+      simRef.current.tapPulseUntil = 0;
+      simRef.current.settled = true;
+      setCanvasActive(false);
+      return;
+    }
     const heading = headingRef.current;
     const canvas = canvasRef.current;
     if (!heading || !canvas) return;
@@ -142,10 +150,15 @@ export function ParticleHeadline({ text, className = "" }: ParticleHeadlineProps
         }
       }
 
+      simRef.current.pointer.active = false;
+      simRef.current.pointer.vx = 0;
+      simRef.current.pointer.vy = 0;
+      simRef.current.tapPulseUntil = 0;
       simRef.current.particles = particles;
       simRef.current.width = fullW;
       simRef.current.height = fullH;
       simRef.current.settled = true;
+      setCanvasActive(false);
     };
 
     sampleHeadlineParticles();
@@ -160,17 +173,40 @@ export function ParticleHeadline({ text, className = "" }: ParticleHeadlineProps
   const startLoopRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
-    if (prefersReduced) return;
+    if (prefersReduced) {
+      simRef.current.pointer.active = false;
+      simRef.current.pointer.vx = 0;
+      simRef.current.pointer.vy = 0;
+      simRef.current.tapPulseUntil = 0;
+      simRef.current.settled = true;
+      setCanvasActive(false);
+      return;
+    }
+    const heading = headingRef.current;
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!heading || !canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
     let animId = 0;
     let running = false;
+    let isInView = true;
     let prevTime = performance.now();
 
+    const stopLoop = () => {
+      if (animId) {
+        window.cancelAnimationFrame(animId);
+        animId = 0;
+      }
+      running = false;
+    };
+
     const render = (nowMs: number) => {
+      if (!isInView || document.hidden) {
+        stopLoop();
+        return;
+      }
+
       const dt = Math.min(0.032, (nowMs - prevTime) / 1000);
       prevTime = nowMs;
       const nowSec = nowMs / 1000;
@@ -178,8 +214,7 @@ export function ParticleHeadline({ text, className = "" }: ParticleHeadlineProps
       const { particles, pointer } = sim;
 
       if (particles.length === 0) {
-        running = false;
-        animId = 0;
+        stopLoop();
         return;
       }
 
@@ -243,8 +278,7 @@ export function ParticleHeadline({ text, className = "" }: ParticleHeadlineProps
           particles[i].vy = 0;
         }
         sim.settled = true;
-        running = false;
-        animId = 0;
+        stopLoop();
         setCanvasActive(false);
         return;
       }
@@ -254,16 +288,42 @@ export function ParticleHeadline({ text, className = "" }: ParticleHeadlineProps
     };
 
     const startLoop = () => {
-      if (running) return;
+      if (running || !isInView || document.hidden) return;
       running = true;
       prevTime = performance.now();
       animId = window.requestAnimationFrame(render);
     };
 
+    const io = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        isInView = entry.isIntersecting;
+        if (!isInView) {
+          stopLoop();
+        } else if (!simRef.current.settled && !document.hidden) {
+          startLoop();
+        }
+      },
+      { rootMargin: "80px" }
+    );
+    io.observe(heading);
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        stopLoop();
+      } else if (isInView && !simRef.current.settled) {
+        startLoop();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
     startLoopRef.current = startLoop;
     return () => {
       startLoopRef.current = null;
-      if (animId) window.cancelAnimationFrame(animId);
+      io.disconnect();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      stopLoop();
     };
   }, [prefersReduced]);
 
@@ -313,8 +373,11 @@ export function ParticleHeadline({ text, className = "" }: ParticleHeadlineProps
     startLoopRef.current?.();
   };
 
+  const showCanvas = canvasActive && !prefersReduced;
+
   return (
     <div
+      onPointerEnter={handlePointerMove}
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
       onPointerDown={handleTapImpulse}
@@ -323,7 +386,7 @@ export function ParticleHeadline({ text, className = "" }: ParticleHeadlineProps
       <h1
         ref={headingRef}
         className={`${className} transition-opacity duration-150 ${
-          canvasActive ? "opacity-0" : "opacity-100"
+          showCanvas ? "opacity-0" : "opacity-100"
         }`}
       >
         {text}
@@ -338,7 +401,7 @@ export function ParticleHeadline({ text, className = "" }: ParticleHeadlineProps
             top: `-${HEADLINE_PAD}px`,
           }}
           className={`pointer-events-none absolute z-20 transition-opacity duration-150 ${
-            canvasActive ? "opacity-100" : "opacity-0"
+            showCanvas ? "opacity-100" : "opacity-0"
           }`}
         />
       )}

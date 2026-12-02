@@ -412,6 +412,8 @@ export function IdentityFieldCanvas() {
     pointer: { x: number; y: number; vx: number; vy: number; active: boolean; lastMove: number };
     pulse: { x: number; y: number; until: number };
     lastShardSpawn: number;
+    packetTime: number;
+    settled: boolean;
   }>({
     nodes: [],
     edges: [],
@@ -422,7 +424,12 @@ export function IdentityFieldCanvas() {
     pointer: { x: -9999, y: -9999, vx: 0, vy: 0, active: false, lastMove: 0 },
     pulse: { x: 0, y: 0, until: 0 },
     lastShardSpawn: 0,
+    packetTime: 0,
+    settled: true,
   });
+
+  const startLoopRef = useRef<(() => void) | null>(null);
+  const renderStaticRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     simRef.current.mode = mode;
@@ -438,8 +445,14 @@ export function IdentityFieldCanvas() {
         nodes[i].accent = t.accent;
         nodes[i].hub = t.hub;
       }
+      if (prefersReduced) {
+        renderStaticRef.current?.();
+      } else {
+        simRef.current.settled = false;
+        startLoopRef.current?.();
+      }
     }
-  }, [mode]);
+  }, [mode, prefersReduced]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -447,6 +460,105 @@ export function IdentityFieldCanvas() {
     if (!container || !canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
+
+    const drawCurrentFrame = (showPackets: boolean) => {
+      const { nodes, edges, shards, w, h, pointer, packetTime, mode: currentMode } = simRef.current;
+      ctx.clearRect(0, 0, w, h);
+
+      // 3. Draw structural edges + traveling packets (packets pause when idle)
+      for (let eIdx = 0; eIdx < edges.length; eIdx++) {
+        const e = edges[eIdx];
+        const a = nodes[e.from];
+        const b = nodes[e.to];
+        if (!a || !b) continue;
+
+        const nearPointer =
+          pointer.active &&
+          (Math.hypot(a.x - pointer.x, a.y - pointer.y) < 110 ||
+            Math.hypot(b.x - pointer.x, b.y - pointer.y) < 110);
+
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.strokeStyle = nearPointer
+          ? "rgba(49, 94, 245, 0.5)"
+          : e.accent
+          ? "rgba(49, 94, 245, 0.24)"
+          : "rgba(20, 36, 58, 0.13)";
+        ctx.lineWidth = nearPointer || e.accent ? 1.35 : 1;
+        ctx.stroke();
+
+        if (showPackets && (e.accent || eIdx % 2 === 0)) {
+          const speed = currentMode === "automation" ? 0.55 : 0.42;
+          const t = (packetTime * speed + eIdx * 0.27) % 1;
+          const px = a.x + (b.x - a.x) * t;
+          const py = a.y + (b.y - a.y) * t;
+          ctx.beginPath();
+          ctx.arc(px, py, e.accent ? 2.1 : 1.5, 0, Math.PI * 2);
+          ctx.fillStyle = e.accent ? "rgba(49, 94, 245, 0.85)" : "rgba(20, 36, 58, 0.35)";
+          ctx.fill();
+        }
+      }
+
+      // 4. Draw subtle hub rings & nodes
+      for (let i = 0; i < nodes.length; i++) {
+        const n = nodes[i];
+        const disp = Math.hypot(n.x - n.hx, n.y - n.hy);
+        const excited = Math.min(1, disp / 36);
+
+        if (n.hub) {
+          ctx.beginPath();
+          ctx.arc(n.x, n.y, n.r + 4.5 + excited * 3, 0, Math.PI * 2);
+          ctx.strokeStyle = n.accent
+            ? `rgba(49, 94, 245, ${0.22 + excited * 0.4})`
+            : `rgba(20, 36, 58, ${0.12 + excited * 0.25})`;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, n.r + excited * 0.9, 0, Math.PI * 2);
+        if (n.accent || excited > 0.32) {
+          ctx.fillStyle = n.accent
+            ? "#315EF5"
+            : `rgba(49, 94, 245, ${0.48 + excited * 0.48})`;
+        } else {
+          ctx.fillStyle = "rgba(20, 36, 58, 0.78)";
+        }
+        ctx.fill();
+      }
+
+      // 5. Draw velocity-stretched fragmentation shards
+      for (let i = 0; i < shards.length; i++) {
+        const s = shards[i];
+        const spd = Math.hypot(s.vx, s.vy);
+        const stretch = Math.min(2.2, 1 + spd / 240);
+        const angle = Math.atan2(s.vy, s.vx);
+
+        ctx.save();
+        ctx.translate(s.x, s.y);
+        ctx.rotate(angle);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, s.r * stretch, s.r / Math.sqrt(stretch), 0, 0, Math.PI * 2);
+        ctx.fillStyle = s.color;
+        ctx.fill();
+        ctx.restore();
+      }
+    };
+
+    const renderStatic = () => {
+      for (const n of simRef.current.nodes) {
+        n.x = n.hx;
+        n.y = n.hy;
+        n.vx = 0;
+        n.vy = 0;
+      }
+      simRef.current.shards = [];
+      simRef.current.settled = true;
+      drawCurrentFrame(false);
+    };
+
+    renderStaticRef.current = renderStatic;
 
     const applyResize = () => {
       const rect = container.getBoundingClientRect();
@@ -474,6 +586,7 @@ export function IdentityFieldCanvas() {
           hub: t.hub,
           phase: i * 0.41,
         }));
+        simRef.current.settled = true;
       } else {
         simRef.current.nodes.forEach((n, i) => {
           const t = bp.targets[i];
@@ -484,6 +597,10 @@ export function IdentityFieldCanvas() {
           n.accent = t.accent;
           n.hub = t.hub;
         });
+      }
+
+      if (prefersReduced || simRef.current.settled) {
+        renderStatic();
       }
     };
 
@@ -522,41 +639,39 @@ export function IdentityFieldCanvas() {
     };
 
     if (prefersReduced) {
-      const renderStatic = () => {
-        const { nodes, edges, w, h } = simRef.current;
-        ctx.clearRect(0, 0, w, h);
-        for (const e of edges) {
-          const a = nodes[e.from];
-          const b = nodes[e.to];
-          if (!a || !b) continue;
-          ctx.beginPath();
-          ctx.moveTo(a.hx, a.hy);
-          ctx.lineTo(b.hx, b.hy);
-          ctx.strokeStyle = e.accent ? "rgba(49, 94, 245, 0.25)" : "rgba(20, 36, 58, 0.14)";
-          ctx.lineWidth = 1;
-          ctx.stroke();
-        }
-        for (const n of nodes) {
-          ctx.beginPath();
-          ctx.arc(n.hx, n.hy, n.r, 0, Math.PI * 2);
-          ctx.fillStyle = n.accent ? "#315EF5" : "rgba(20, 36, 58, 0.78)";
-          ctx.fill();
-        }
-      };
       renderStatic();
-      return () => ro.disconnect();
+      return () => {
+        renderStaticRef.current = null;
+        ro.disconnect();
+      };
     }
 
     let animId = 0;
+    let running = false;
+    let isInView = true;
     let prevTime = performance.now();
 
+    const stopLoop = () => {
+      if (animId) {
+        window.cancelAnimationFrame(animId);
+        animId = 0;
+      }
+      running = false;
+    };
+
     const frame = (nowMs: number) => {
+      if (!isInView || document.hidden) {
+        stopLoop();
+        return;
+      }
+
       const dt = Math.min(0.032, (nowMs - prevTime) / 1000);
       prevTime = nowMs;
       const nowSec = nowMs / 1000;
 
       const sim = simRef.current;
-      const { nodes, edges, w, h, pointer, pulse } = sim;
+      const { nodes, w, h, pointer, pulse } = sim;
+      sim.packetTime += dt;
 
       if (nowSec - pointer.lastMove > 0.09) {
         pointer.vx *= Math.exp(-dt * 10);
@@ -574,14 +689,13 @@ export function IdentityFieldCanvas() {
       }
 
       // 1. Update node spring physics
+      let maxDisp = 0;
+      let maxVel = 0;
       for (let i = 0; i < nodes.length; i++) {
         const n = nodes[i];
-        const amp = n.hub ? 1.1 : 2.1;
-        const driftX = Math.sin(nowSec * 1.1 + n.phase) * amp;
-        const driftY = Math.cos(nowSec * 0.95 + n.phase * 1.1) * amp;
 
-        let ax = (n.hx + driftX - n.x) * 30;
-        let ay = (n.hy + driftY - n.y) * 30;
+        let ax = (n.hx - n.x) * 30;
+        let ay = (n.hy - n.y) * 30;
 
         if (pointer.active) {
           const dx = n.x - pointer.x;
@@ -613,6 +727,11 @@ export function IdentityFieldCanvas() {
         n.vy = (n.vy + ay * dt) * Math.exp(-dt * 5.2);
         n.x = Math.max(12, Math.min(w - 12, n.x + n.vx * dt));
         n.y = Math.max(12, Math.min(h - 12, n.y + n.vy * dt));
+
+        const d = Math.hypot(n.x - n.hx, n.y - n.hy);
+        const v = Math.hypot(n.vx, n.vy);
+        if (d > maxDisp) maxDisp = d;
+        if (v > maxVel) maxVel = v;
       }
 
       // 2. Update fragmentation shards (scatter then reassemble into parent)
@@ -638,102 +757,63 @@ export function IdentityFieldCanvas() {
       }
       sim.shards = activeShards;
 
-      ctx.clearRect(0, 0, w, h);
-
-      // 3. Draw structural edges + animated data/inference/workflow tokens
-      for (let eIdx = 0; eIdx < edges.length; eIdx++) {
-        const e = edges[eIdx];
-        const a = nodes[e.from];
-        const b = nodes[e.to];
-        if (!a || !b) continue;
-
-        const nearPointer =
-          pointer.active &&
-          (Math.hypot(a.x - pointer.x, a.y - pointer.y) < 110 ||
-            Math.hypot(b.x - pointer.x, b.y - pointer.y) < 110);
-
-        ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
-        ctx.strokeStyle = nearPointer
-          ? "rgba(49, 94, 245, 0.5)"
-          : e.accent
-          ? "rgba(49, 94, 245, 0.24)"
-          : "rgba(20, 36, 58, 0.13)";
-        ctx.lineWidth = nearPointer || e.accent ? 1.35 : 1;
-        ctx.stroke();
-
-        // Traveling signal/packet along active edges
-        if (e.accent || eIdx % 2 === 0) {
-          const speed = sim.mode === "automation" ? 0.55 : 0.42;
-          const t = (nowSec * speed + eIdx * 0.27) % 1;
-          const px = a.x + (b.x - a.x) * t;
-          const py = a.y + (b.y - a.y) * t;
-          ctx.beginPath();
-          ctx.arc(px, py, e.accent ? 2.1 : 1.5, 0, Math.PI * 2);
-          ctx.fillStyle = e.accent ? "rgba(49, 94, 245, 0.85)" : "rgba(20, 36, 58, 0.35)";
-          ctx.fill();
-        }
+      // Full idle-pause once settled: snap cleanly, pause traveling packets, and stop rAF
+      if (!pointer.active && !pulsing && sim.shards.length === 0 && maxDisp < 0.25 && maxVel < 0.6) {
+        renderStatic();
+        stopLoop();
+        return;
       }
 
-      // 4. Draw subtle hub rings for primary workflow/model nodes
-      for (let i = 0; i < nodes.length; i++) {
-        const n = nodes[i];
-        const disp = Math.hypot(n.x - n.hx, n.y - n.hy);
-        const excited = Math.min(1, disp / 36);
-
-        if (n.hub) {
-          ctx.beginPath();
-          ctx.arc(n.x, n.y, n.r + 4.5 + excited * 3, 0, Math.PI * 2);
-          ctx.strokeStyle = n.accent
-            ? `rgba(49, 94, 245, ${0.22 + excited * 0.4})`
-            : `rgba(20, 36, 58, ${0.12 + excited * 0.25})`;
-          ctx.lineWidth = 1;
-          ctx.stroke();
-        }
-
-        ctx.beginPath();
-        ctx.arc(n.x, n.y, n.r + excited * 0.9, 0, Math.PI * 2);
-        if (n.accent || excited > 0.32) {
-          ctx.fillStyle = n.accent
-            ? "#315EF5"
-            : `rgba(49, 94, 245, ${0.48 + excited * 0.48})`;
-        } else {
-          ctx.fillStyle = "rgba(20, 36, 58, 0.78)";
-        }
-        ctx.fill();
-      }
-
-      // 5. Draw velocity-stretched fragmentation shards
-      for (let i = 0; i < sim.shards.length; i++) {
-        const s = sim.shards[i];
-        const spd = Math.hypot(s.vx, s.vy);
-        const stretch = Math.min(2.2, 1 + spd / 240);
-        const angle = Math.atan2(s.vy, s.vx);
-
-        ctx.save();
-        ctx.translate(s.x, s.y);
-        ctx.rotate(angle);
-        ctx.beginPath();
-        ctx.ellipse(0, 0, s.r * stretch, s.r / Math.sqrt(stretch), 0, 0, Math.PI * 2);
-        ctx.fillStyle = s.color;
-        ctx.fill();
-        ctx.restore();
-      }
-
+      sim.settled = false;
+      drawCurrentFrame(true);
       animId = window.requestAnimationFrame(frame);
     };
 
-    animId = window.requestAnimationFrame(frame);
+    const startLoop = () => {
+      if (running || !isInView || document.hidden) return;
+      running = true;
+      prevTime = performance.now();
+      animId = window.requestAnimationFrame(frame);
+    };
+
+    startLoopRef.current = startLoop;
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        isInView = entry.isIntersecting;
+        if (!isInView) {
+          stopLoop();
+        } else if (!simRef.current.settled && !document.hidden) {
+          startLoop();
+        }
+      },
+      { rootMargin: "80px" }
+    );
+    io.observe(container);
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        stopLoop();
+      } else if (isInView && !simRef.current.settled) {
+        startLoop();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
+      startLoopRef.current = null;
+      renderStaticRef.current = null;
       ro.disconnect();
-      window.cancelAnimationFrame(animId);
+      io.disconnect();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      stopLoop();
     };
   }, [prefersReduced]);
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (prefersReduced) return;
+    if (prefersReduced || e.pointerType !== "mouse") return;
     const rect = e.currentTarget.getBoundingClientRect();
     const nx = e.clientX - rect.left;
     const ny = e.clientY - rect.top;
@@ -751,6 +831,8 @@ export function IdentityFieldCanvas() {
     sim.pointer.y = ny;
     sim.pointer.active = true;
     sim.pointer.lastMove = nowSec;
+    sim.settled = false;
+    startLoopRef.current?.();
   };
 
   const handlePointerLeave = () => {
@@ -767,6 +849,8 @@ export function IdentityFieldCanvas() {
       y: e.clientY - rect.top,
       until: performance.now() / 1000 + 0.3,
     };
+    simRef.current.settled = false;
+    startLoopRef.current?.();
   };
 
   return (
@@ -809,8 +893,11 @@ export function IdentityFieldCanvas() {
       {/* Interactive Canvas */}
       <div
         ref={containerRef}
+        onPointerEnter={handlePointerMove}
         onPointerMove={handlePointerMove}
         onPointerLeave={handlePointerLeave}
+        onPointerUp={handlePointerLeave}
+        onPointerCancel={handlePointerLeave}
         onPointerDown={handlePointerDown}
         className="relative h-[270px] w-full cursor-crosshair touch-manipulation sm:h-[330px] lg:h-[360px]"
       >
@@ -818,11 +905,13 @@ export function IdentityFieldCanvas() {
 
         {/* Subtle Spatial Stage Axis */}
         <div
-          className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-between px-6 font-mono text-[10px] uppercase tracking-[0.15em] text-[#5F6B7C]/80 sm:px-10"
+          className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-between gap-x-3 px-4 font-mono text-[9px] uppercase leading-tight tracking-[0.1em] text-[#5F6B7C]/80 sm:gap-x-6 sm:px-10 sm:text-[10px] sm:tracking-[0.15em]"
           aria-hidden="true"
         >
           {activeMeta.stages.map((stage) => (
-            <span key={stage}>{stage}</span>
+            <span key={stage} className="text-center first:text-left last:text-right">
+              {stage}
+            </span>
           ))}
         </div>
       </div>

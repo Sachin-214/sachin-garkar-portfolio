@@ -126,20 +126,23 @@ export function HeroMarksStrip() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const cellRefs = useRef<(HTMLAnchorElement | null)[]>([]);
   const prefersReduced = useReducedMotion();
+  const startLoopRef = useRef<(() => void) | null>(null);
 
-  // Mutable simulation state stored in ref for smooth 60fps loop
+  // Mutable simulation state stored in ref for interaction-driven 60fps loop
   const simRef = useRef<{
     dots: ParentDot[];
     grains: GrainDroplet[];
     pillarCenters: { x: number; y: number; spotSize: number; brokeAt: number; lastInside: boolean }[];
     pointer: { x: number; y: number; vx: number; vy: number; active: boolean; lastMove: number };
     pulseUntil: number[];
+    settled: boolean;
   }>({
     dots: [],
     grains: [],
     pillarCenters: [],
     pointer: { x: -9999, y: -9999, vx: 0, vy: 0, active: false, lastMove: 0 },
     pulseUntil: [0, 0, 0, 0],
+    settled: true,
   });
 
   useEffect(() => {
@@ -148,6 +151,17 @@ export function HeroMarksStrip() {
     if (!container || !canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
+
+    const drawStaticDots = () => {
+      const rect = container.getBoundingClientRect();
+      ctx.clearRect(0, 0, rect.width, rect.height);
+      simRef.current.dots.forEach((d) => {
+        ctx.beginPath();
+        ctx.arc(d.hx, d.hy, d.baseRadius, 0, Math.PI * 2);
+        ctx.fillStyle = d.color;
+        ctx.fill();
+      });
+    };
 
     const rebuildLayout = () => {
       const rect = container.getBoundingClientRect();
@@ -197,6 +211,11 @@ export function HeroMarksStrip() {
       simRef.current.pillarCenters = centers;
       simRef.current.dots = dots;
       simRef.current.grains = [];
+      simRef.current.settled = true;
+
+      if (prefersReduced || simRef.current.settled) {
+        drawStaticDots();
+      }
     };
 
     rebuildLayout();
@@ -249,22 +268,29 @@ export function HeroMarksStrip() {
     };
 
     if (prefersReduced) {
-      // Render crisp static frame once
-      const rect = container.getBoundingClientRect();
-      ctx.clearRect(0, 0, rect.width, rect.height);
-      simRef.current.dots.forEach((d) => {
-        ctx.beginPath();
-        ctx.arc(d.hx, d.hy, d.baseRadius, 0, Math.PI * 2);
-        ctx.fillStyle = d.color;
-        ctx.fill();
-      });
+      drawStaticDots();
       return () => ro.disconnect();
     }
 
     let animId = 0;
+    let running = false;
+    let isInView = true;
     let prevTime = performance.now();
 
+    const stopLoop = () => {
+      if (animId) {
+        window.cancelAnimationFrame(animId);
+        animId = 0;
+      }
+      running = false;
+    };
+
     const step = (nowMs: number) => {
+      if (!isInView || document.hidden) {
+        stopLoop();
+        return;
+      }
+
       const dt = Math.min(0.032, (nowMs - prevTime) / 1000);
       prevTime = nowMs;
       const nowSec = nowMs / 1000;
@@ -280,10 +306,12 @@ export function HeroMarksStrip() {
       }
 
       // Check burst triggers per pillar
+      let pulsingAny = false;
       pillarCenters.forEach((center, pIdx) => {
         const dist = Math.hypot(pointer.x - center.x, pointer.y - center.y);
         const inside = pointer.active && dist < center.spotSize * 0.72;
         const pulsed = nowSec < sim.pulseUntil[pIdx];
+        if (pulsed) pulsingAny = true;
 
         if ((inside && !center.lastInside) || (pulsed && nowSec - center.brokeAt > 0.6)) {
           triggerBurst(pIdx, inside ? pointer.x : center.x, inside ? pointer.y : center.y, nowSec);
@@ -291,19 +319,15 @@ export function HeroMarksStrip() {
         center.lastInside = inside;
       });
 
-      // Update parent dots (subtle breathing + radius recovery)
+      // Update parent dots (radius recovery + soft pointer repulsion)
+      let maxDotMotion = 0;
       dots.forEach((dot, idx) => {
         const hasActiveGrains = sim.grains.some((g) => g.parentIdx === idx);
         const targetR = hasActiveGrains ? dot.baseRadius * 0.22 : dot.baseRadius;
         dot.currentRadius += (targetR - dot.currentRadius) * Math.min(1, dt * 8);
 
-        // Ambient micro-drift
-        const ambientX = Math.sin(nowSec * 1.4 + idx * 1.1) * 1.2;
-        const ambientY = Math.cos(nowSec * 1.2 + idx * 0.9) * 1.2;
-
-        // Soft pointer repulsion on parent dot even after reform
-        let fx = (dot.hx + ambientX - dot.x) * 48;
-        let fy = (dot.hy + ambientY - dot.y) * 48;
+        let fx = (dot.hx - dot.x) * 48;
+        let fy = (dot.hy - dot.y) * 48;
 
         if (pointer.active) {
           const dx = dot.x - pointer.x;
@@ -321,6 +345,12 @@ export function HeroMarksStrip() {
         dot.vy = (dot.vy + fy * dt) * Math.exp(-dt * 7.5);
         dot.x += dot.vx * dt;
         dot.y += dot.vy * dt;
+
+        const motion =
+          Math.hypot(dot.x - dot.hx, dot.y - dot.hy) +
+          Math.hypot(dot.vx, dot.vy) * 0.03 +
+          Math.abs(dot.baseRadius - dot.currentRadius);
+        if (motion > maxDotMotion) maxDotMotion = motion;
       });
 
       // Update dispersed grain droplets
@@ -401,6 +431,23 @@ export function HeroMarksStrip() {
       }
       sim.grains = nextGrains;
 
+      // Settle cleanly to static frame and stop rAF when idle
+      if (!pointer.active && !pulsingAny && sim.grains.length === 0 && maxDotMotion < 0.18) {
+        for (let i = 0; i < dots.length; i++) {
+          dots[i].x = dots[i].hx;
+          dots[i].y = dots[i].hy;
+          dots[i].vx = 0;
+          dots[i].vy = 0;
+          dots[i].currentRadius = dots[i].baseRadius;
+        }
+        sim.settled = true;
+        drawStaticDots();
+        stopLoop();
+        return;
+      }
+
+      sim.settled = false;
+
       // Draw frame
       ctx.clearRect(0, 0, rect.width, rect.height);
 
@@ -434,9 +481,41 @@ export function HeroMarksStrip() {
       animId = window.requestAnimationFrame(step);
     };
 
-    animId = window.requestAnimationFrame(step);
+    const startLoop = () => {
+      if (running || !isInView || document.hidden) return;
+      running = true;
+      prevTime = performance.now();
+      animId = window.requestAnimationFrame(step);
+    };
+
+    startLoopRef.current = startLoop;
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        isInView = entry.isIntersecting;
+        if (!isInView) {
+          stopLoop();
+        } else if (!simRef.current.settled && !document.hidden) {
+          startLoop();
+        }
+      },
+      { rootMargin: "80px" }
+    );
+    io.observe(container);
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        stopLoop();
+      } else if (isInView && !simRef.current.settled) {
+        startLoop();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") return;
       const rect = container.getBoundingClientRect();
       const nx = e.clientX - rect.left;
       const ny = e.clientY - rect.top;
@@ -453,6 +532,8 @@ export function HeroMarksStrip() {
       simRef.current.pointer.y = ny;
       simRef.current.pointer.active = true;
       simRef.current.pointer.lastMove = nowSec;
+      simRef.current.settled = false;
+      startLoop();
     };
 
     const onPointerLeave = () => {
@@ -461,20 +542,31 @@ export function HeroMarksStrip() {
       simRef.current.pointer.vy = 0;
     };
 
+    container.addEventListener("pointerenter", onPointerMove);
     container.addEventListener("pointermove", onPointerMove);
     container.addEventListener("pointerleave", onPointerLeave);
+    container.addEventListener("pointerup", onPointerLeave);
+    container.addEventListener("pointercancel", onPointerLeave);
 
     return () => {
+      startLoopRef.current = null;
       ro.disconnect();
+      io.disconnect();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      container.removeEventListener("pointerenter", onPointerMove);
       container.removeEventListener("pointermove", onPointerMove);
       container.removeEventListener("pointerleave", onPointerLeave);
-      window.cancelAnimationFrame(animId);
+      container.removeEventListener("pointerup", onPointerLeave);
+      container.removeEventListener("pointercancel", onPointerLeave);
+      stopLoop();
     };
   }, [prefersReduced]);
 
   const handleTouchPulse = (pIdx: number) => {
     if (prefersReduced) return;
     simRef.current.pulseUntil[pIdx] = performance.now() / 1000 + 0.45;
+    simRef.current.settled = false;
+    startLoopRef.current?.();
   };
 
   return (
